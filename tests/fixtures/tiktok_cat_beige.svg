@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 1280" role="img" aria-label="Серый кот на светло-бежевом фоне">
+  <defs>
+    <linearGradient id="wall" x2="0" y2="1">
+      <stop stop-color="#f2e8d8"/>
+      <stop offset="1" stop-color="#e7dac6"/>
+    </linearGradient>
+    <linearGradient id="fur" x2=".2" y2="1">
+      <stop stop-color="#999b9b"/>
+      <stop offset="1" stop-color="#686d70"/>
+    </linearGradient>
+  </defs>
+  <rect width="720" height="1280" fill="url(#wall)"/>
+  <rect y="1010" width="720" height="270" fill="#d6c8b3"/>
+  <ellipse cx="360" cy="1062" rx="202" ry="34" fill="#a99b89" opacity=".28"/>
+  <path d="M197 1015c4-168 65-276 163-276s159 108 163 276c-57 62-269 62-326 0Z" fill="url(#fur)"/>
+  <path d="m231 532 14-171 132 108m112 63-14-171-132 108" fill="#73787b" stroke="#62676a" stroke-width="18" stroke-linejoin="round"/>
+  <path d="m265 481 5-78 70 57m115 21-5-78-70 57" fill="#bd9c98"/>
+  <ellipse cx="360" cy="575" rx="151" ry="142" fill="url(#fur)"/>
+  <path d="M234 611c29 68 80 103 126 103s97-35 126-103c-36 22-79 34-126 34s-90-12-126-34Z" fill="#d8d0c4"/>
+  <ellipse cx="309" cy="570" rx="13" ry="18" fill="#262c2e"/>
+  <ellipse cx="411" cy="570" rx="13" ry="18" fill="#262c2e"/>
+  <circle cx="313" cy="565" r="4" fill="#fff"/>
+  <circle cx="415" cy="565" r="4" fill="#fff"/>
+  <path d="m346 611 14-9 14 9-14 11Z" fill="#9e7777"/>
+  <path d="M360 622c-8 15-21 18-31 11m31-11c8 15 21 18 31 11" fill="none" stroke="#45494b" stroke-width="5" stroke-linecap="round"/>
+  <path d="m282 616-90-12m91 28-94 11m249-27 90-12m-91 28 94 11" fill="none" stroke="#55595b" stroke-width="4" stroke-linecap="round"/>
+  <path d="M279 1010v-75c0-37 54-37 54 0v75m108 0v-75c0-37-54-37-54 0v75" fill="#777c7f"/>
+</svg>

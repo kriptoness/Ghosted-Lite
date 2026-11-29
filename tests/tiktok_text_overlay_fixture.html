@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TikTok text overlay visual check</title>
+  <link rel="stylesheet" href="../Meta/tiktok_preview.css">
+  <style>
+    :root { color-scheme: dark; --line: #333; --surface: #171717; --ink: #eee; }
+    body { margin: 0; padding: 18px; background: #111; color: #eee; font: 14px/1.4 -apple-system, BlinkMacSystemFont, sans-serif; }
+    #fixture { width: min(100%, 390px); margin: 0 auto; }
+    #result { width: min(100%, 390px); margin: 10px auto; color: #aaa; font: 12px/1.4 ui-monospace, monospace; }
+    .network-actions, .tk-footer-actions { display: none !important; }
+  </style>
+</head>
+<body>
+  <main id="fixture"></main>
+  <output id="result" aria-live="polite">Готовлю тестовую карточку…</output>
+  <script src="../Meta/tiktok_preview.js"></script>
+  <script>
+    (async () => {
+      const title = 'Как стать продуктивнее?';
+      const subtitle = 'Без 10-часовых смен';
+      const imageEndpoint = new URL('../tests/fixtures/tiktok_cat_beige.svg#generated', location.href).href;
+      const fixture = document.querySelector('#fixture');
+      const result = document.querySelector('#result');
+      window.fetch = async url => {
+        if (url === '/fixture-visuals') return {
+          ok: true,
+          json: async () => ({
+            background_style: 'Светлый редакционный стиль', color_palette: ['бежевый', 'серый'],
+            layout: 'Заголовок сверху, герой ниже', cards: [{
+              visual: 'Серый кот на светло-бежевом фоне; морда в центре изображения.',
+              text_elements: [
+                {type: 'supporting_text', text: subtitle},
+                {type: 'headline', text: title},
+              ],
+            }],
+          }),
+        };
+        if (url === imageEndpoint) return {
+          ok: true, json: async () => ({image_url: `${imageEndpoint}/0`}),
+        };
+        return {ok: false, json: async () => ({error: 'Неожиданный тестовый запрос'})};
+      };
+      fixture.innerHTML = TikTokPreview.render();
+      TikTokPreview.init(fixture, imageEndpoint);
+      TikTokPreview.ensureVisuals('/fixture-visuals');
+      const waitFor = predicate => new Promise((resolve, reject) => {
+        let frames = 0;
+        const check = () => {
+          if (predicate()) return resolve();
+          if (++frames > 300) return reject(new Error('Тест не дождался состояния карточки'));
+          requestAnimationFrame(check);
+        };
+        check();
+      });
+      try {
+        await waitFor(() => fixture.querySelector('.tk-create-one')?.disabled === false);
+        fixture.querySelector('.tk-create-one').click();
+        await waitFor(() => fixture.querySelector('.tk-generated-image')?.naturalWidth > 0);
+        const image = fixture.querySelector('.tk-generated-image');
+        const copy = fixture.querySelector('[data-tk-image-copy]');
+        const imageBox = image.getBoundingClientRect();
+        const copyBox = copy.getBoundingClientRect();
+        const renderedLines = [...copy.querySelectorAll('.tk-image-text')].map(node => node.textContent);
+        const checks = {
+          title_then_subtitle: renderedLines[0] === title && renderedLines[1] === subtitle,
+          heading_and_subheading_roles: copy.querySelector('.tk-copy-title')?.textContent === title
+            && copy.querySelector('.tk-copy-subtitle')?.textContent === subtitle,
+          top_placement: copyBox.top < imageBox.top + imageBox.height * .34,
+          light_background_uses_dark_text: copy.classList.contains('tk-copy-dark'),
+          within_image: copyBox.left >= imageBox.left && copyBox.right <= imageBox.right
+            && copyBox.top >= imageBox.top && copyBox.bottom <= imageBox.bottom,
+          face_not_covered: copyBox.bottom < imageBox.top + imageBox.height * .34,
+        };
+        const passed = Object.values(checks).every(Boolean);
+        document.body.dataset.testComplete = String(passed);
+        result.textContent = `${passed ? 'PASS' : 'FAIL'} · ${JSON.stringify(checks)}`;
+      } catch (error) {
+        document.body.dataset.testComplete = 'false';
+        result.textContent = `FAIL · ${error.message}`;
+      }
+    })();
+  </script>
+</body>
+</html>

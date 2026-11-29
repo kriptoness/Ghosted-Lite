@@ -1,0 +1,5 @@
+telethon==1.36.0
+requests==2.31.0
+python-dotenv==1.0.1
+qrcode==7.4.2
+PySocks==1.7.1
