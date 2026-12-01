@@ -684,6 +684,18 @@ class PublishMediaRestoreTests(unittest.IsolatedAsyncioTestCase):
 
 
 class WatchdogCursorTests(unittest.IsolatedAsyncioTestCase):
+    async def test_empty_channel_list_yields_to_other_tasks(self):
+        aggregator = TelegramAggregator.__new__(TelegramAggregator)
+        aggregator.monitored_channel_usernames = MagicMock(
+            side_effect=[[], AssertionError('The empty iteration must sleep')]
+        )
+        aggregator.check_channel_head = AsyncMock()
+        with patch('aggregator.asyncio.sleep', side_effect=asyncio.CancelledError) as sleep:
+            with self.assertRaises(asyncio.CancelledError):
+                await aggregator.watch_channel_heads()
+        sleep.assert_awaited_once_with(aggregator.CHANNEL_WATCH_INTERVAL_SECONDS)
+        aggregator.check_channel_head.assert_not_called()
+
     def test_retry_attempts_have_a_hard_ceiling(self):
         self.assertTrue(TelegramAggregator.should_retry_attempt(4))
         self.assertFalse(TelegramAggregator.should_retry_attempt(5))

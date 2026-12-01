@@ -18,6 +18,7 @@ import requests
 from telethon import TelegramClient, events
 from telethon.tl.types import DocumentAttributeVideo, MessageMediaDocument, MessageMediaPhoto
 from telethon.utils import get_peer_id
+from telegram_transport import telegram_connection_options
 
 from ai_services import GroqHandler, PollinationsImageGenerator, TavilyHandler
 from editorial_agents import MOSCOW, EditorialStore, decode_editorial_response
@@ -104,7 +105,9 @@ class TelegramAggregator:
         return {'items': items} if items else None
     
     def __init__(self):
-        self.client = TelegramClient('session_aggregator', API_ID, API_HASH, proxy=TELEGRAM_PROXY)
+        self.client = TelegramClient(
+            'session_aggregator', API_ID, API_HASH, **telegram_connection_options(TELEGRAM_PROXY)
+        )
         self.prompts = PromptStore(PROMPTS_FILE)
         self.publisher = TelegramBotPublisher(BOT_TOKEN, YOUR_USER_ID)
         self.marketer_account = MarketerTelegramAccount(BASE_DIR / 'sessions')
@@ -603,7 +606,11 @@ class TelegramAggregator:
     async def watch_channel_heads(self) -> None:
         """Independently detect new source posts when Telegram live events lag."""
         while True:
-            for channel_username in self.monitored_channel_usernames():
+            channels = self.monitored_channel_usernames()
+            if not channels:
+                await asyncio.sleep(self.CHANNEL_WATCH_INTERVAL_SECONDS)
+                continue
+            for channel_username in channels:
                 await self.check_channel_head(channel_username)
                 await asyncio.sleep(self.CHANNEL_WATCH_INTERVAL_SECONDS)
 

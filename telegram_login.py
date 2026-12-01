@@ -9,8 +9,10 @@ from telethon.errors import SessionPasswordNeededError
 
 
 async def ensure_telegram_login(client) -> None:
+    session = getattr(client, 'session', None)
+    has_saved_key = session is None or session.auth_key is not None
     await client.connect()
-    if await client.is_user_authorized():
+    if has_saved_key and await client.is_user_authorized():
         return
 
     print("\nОткройте Telegram на телефоне: Настройки → Устройства → Подключить устройство.")

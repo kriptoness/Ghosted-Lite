@@ -9,6 +9,7 @@ from telethon import TelegramClient
 from telethon.errors import SessionPasswordNeededError
 
 from config import TELEGRAM_PROXY
+from telegram_transport import telegram_connection_options
 
 
 class MarketerTelegramAccount:
@@ -54,7 +55,9 @@ class MarketerTelegramAccount:
 
     def _new_client(self) -> TelegramClient:
         api_id, api_hash = self._credentials()
-        return TelegramClient(str(self.session_base), api_id, api_hash, proxy=TELEGRAM_PROXY)
+        return TelegramClient(
+            str(self.session_base), api_id, api_hash, **telegram_connection_options(TELEGRAM_PROXY)
+        )
 
     async def connect_saved(self) -> bool:
         """Reconnect a previously authorized account after an app restart."""
