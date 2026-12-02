@@ -422,7 +422,7 @@ class SocialWorkflowTests(unittest.IsolatedAsyncioTestCase):
     async def test_profile_menu_escapes_names_and_uses_no_account_credentials(self):
         publisher = TelegramBotPublisher('fake', 11)
         response = SimpleNamespace(raise_for_status=lambda: None)
-        with patch.object(publisher, '_post_interactive', return_value=response) as post:
+        with patch('telegram_bot.requests.post', return_value=response) as post:
             self.assertTrue(await publisher.send_preview_profiles_menu(11, {'instagram': {
                 'username': 'test', 'display_name': '<b>Fake</b>'}}))
         sent = post.call_args.kwargs['data']
