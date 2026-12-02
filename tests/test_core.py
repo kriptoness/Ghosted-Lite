@@ -143,12 +143,34 @@ class StoreTests(unittest.TestCase):
 
 
 class PromptTelegramTests(unittest.IsolatedAsyncioTestCase):
+    async def test_updates_keep_connection_and_ask_telegram_to_wait(self):
+        publisher = TelegramBotPublisher('test-token', 123)
+        response = MagicMock()
+        response.json.return_value = {'ok': True, 'result': [{'update_id': 10}]}
+        with patch.object(publisher._update_session, 'get', return_value=response) as get:
+            self.assertEqual(await publisher.get_updates(None), [{'update_id': 10}])
+            await publisher.get_updates(11)
+        first, second = [call.kwargs['params'] for call in get.call_args_list]
+        self.assertGreater(first['timeout'], 0)
+        self.assertNotIn('offset', first)
+        self.assertEqual(second['offset'], 11)
+
+    def test_interactive_posts_reuse_worker_session(self):
+        publisher = TelegramBotPublisher('test-token', 123)
+        with patch('telegram_bot.requests.Session') as create:
+            publisher._post_interactive('https://api.telegram.org/test')
+            publisher._post_interactive('https://api.telegram.org/test', timeout=20)
+        create.assert_called_once_with()
+        first, second = create.return_value.post.call_args_list
+        self.assertEqual(first.kwargs['timeout'], (8, 15))
+        self.assertEqual(second.kwargs['timeout'], 20)
+
     async def test_long_prompt_menu_is_short_and_has_download_button(self):
         publisher = TelegramBotPublisher('test-token', 123)
         response = SimpleNamespace(raise_for_status=MagicMock())
         prompt = ('Подробная инструкция.\n' * 300) + '{message_text}'
 
-        with patch('telegram_bot.requests.post', return_value=response) as post:
+        with patch.object(publisher, '_post_interactive', return_value=response) as post:
             sent = await publisher.send_prompts_menu(123, PromptStore.TIKTOK_VISUAL, prompt)
 
         self.assertTrue(sent)

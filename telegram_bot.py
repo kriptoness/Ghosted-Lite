@@ -7,6 +7,7 @@ import io
 import json
 from pathlib import Path
 import re
+from threading import local
 from typing import Optional, Tuple, Union
 from urllib.parse import quote
 
@@ -25,6 +26,7 @@ MAX_MEDIA_GROUP_BYTES = 45 * 1024 * 1024
 MEDIA_UPLOAD_TIMEOUT = (600, 600)
 MAX_PROMPT_DOCUMENT_BYTES = 64 * 1024
 PROMPT_PREVIEW_CHARS = 1200
+UPDATE_WAIT_SECONDS = 8
 
 
 class TelegramBotPublisher:
@@ -35,7 +37,18 @@ class TelegramBotPublisher:
         self.user_id = user_id
         self.base_url = f"{BOT_API_BASE_URL}/bot{bot_token}"
         self.blocked_recipient_ids: set[int] = set()
+        self._update_session = requests.Session()
+        self._interactive_requests = local()
         logger.info(f"Bot publisher initialized")
+
+    def _post_interactive(self, url, **kwargs):
+        # A Session isn't shared between the executor's worker threads.
+        session = getattr(self._interactive_requests, 'session', None)
+        if session is None:
+            session = requests.Session()
+            self._interactive_requests.session = session
+        kwargs.setdefault('timeout', (8, 15))
+        return session.post(url, **kwargs)
 
     def record_delivery_failure(self, chat_id: int, response_text: str) -> None:
         """Remember recipients that Telegram says can no longer receive the bot."""
@@ -49,7 +62,7 @@ class TelegramBotPublisher:
         """Put the single Main Menu command into Telegram's menu-button area."""
         try:
             response = await asyncio.to_thread(
-                requests.post,
+                self._post_interactive,
                 f"{self.base_url}/setMyCommands",
                 data={
                     'commands': json.dumps([
@@ -63,7 +76,7 @@ class TelegramBotPublisher:
             response.raise_for_status()
 
             response = await asyncio.to_thread(
-                requests.post,
+                self._post_interactive,
                 f"{self.base_url}/setChatMenuButton",
                 data={
                     'menu_button': json.dumps({'type': 'commands'}),
@@ -125,7 +138,7 @@ class TelegramBotPublisher:
             if MAIN_MENU_IMAGE.is_file():
                 with MAIN_MENU_IMAGE.open('rb') as image_file:
                     response = await asyncio.to_thread(
-                        requests.post,
+                        self._post_interactive,
                         f"{self.base_url}/sendPhoto",
                         data={
                             'chat_id': chat_id,
@@ -137,7 +150,7 @@ class TelegramBotPublisher:
                     )
             else:
                 logger.warning("Main-menu image not found: %s", MAIN_MENU_IMAGE)
-                response = await asyncio.to_thread(requests.post, f"{self.base_url}/sendMessage", data=data)
+                response = await asyncio.to_thread(self._post_interactive, f"{self.base_url}/sendMessage", data=data)
             response.raise_for_status()
             return True
         except Exception as error:
@@ -156,7 +169,7 @@ class TelegramBotPublisher:
             [{'text': '⬅️ Главное меню', 'callback_data': 'main_menu'}],
         ]
         try:
-            response = await asyncio.to_thread(requests.post, f'{self.base_url}/sendMessage', data={
+            response = await asyncio.to_thread(self._post_interactive, f'{self.base_url}/sendMessage', data={
                 'chat_id': chat_id, 'text': text, 'parse_mode': 'HTML',
                 'reply_markup': json.dumps({'inline_keyboard': keyboard}),
             }, timeout=15)
@@ -188,7 +201,7 @@ class TelegramBotPublisher:
             [{'text': '⬅️ К AI-агентам', 'callback_data': 'ai_agents'}],
         ]
         try:
-            response = await asyncio.to_thread(requests.post, f'{self.base_url}/sendMessage', data={
+            response = await asyncio.to_thread(self._post_interactive, f'{self.base_url}/sendMessage', data={
                 'chat_id': chat_id, 'text': text, 'parse_mode': 'HTML',
                 'reply_markup': json.dumps({'inline_keyboard': keyboard}),
             }, timeout=15)
@@ -225,7 +238,7 @@ class TelegramBotPublisher:
         )
         try:
             response = await asyncio.to_thread(
-                requests.post, f'{self.base_url}/sendMessage', data={
+                self._post_interactive, f'{self.base_url}/sendMessage', data={
                     'chat_id': chat_id, 'text': text, 'parse_mode': 'HTML',
                     'reply_markup': json.dumps({'inline_keyboard': keyboard}),
                 }, timeout=15,
@@ -259,7 +272,7 @@ class TelegramBotPublisher:
             [{'text': '⬅️ Настройки', 'callback_data': 'environment'}],
         ]
         try:
-            response = await asyncio.to_thread(requests.post, f'{self.base_url}/sendMessage', data={
+            response = await asyncio.to_thread(self._post_interactive, f'{self.base_url}/sendMessage', data={
                 'chat_id': chat_id, 'text': text, 'parse_mode': 'HTML',
                 'reply_markup': json.dumps({'inline_keyboard': keyboard}),
             }, timeout=15)
@@ -288,7 +301,7 @@ class TelegramBotPublisher:
             data['message_id'] = message_id
         try:
             response = await asyncio.to_thread(
-                requests.post, f'{self.base_url}/{endpoint}', data=data, timeout=20,
+                self._post_interactive, f'{self.base_url}/{endpoint}', data=data, timeout=20,
             )
             response.raise_for_status()
             result = response.json()
@@ -323,7 +336,7 @@ class TelegramBotPublisher:
             'Фильтрация общая. Сценарии TikTok и Reels создаются только при включённой площадке и открытии вкладки.'
         )
         try:
-            response = await asyncio.to_thread(requests.post, f'{self.base_url}/sendMessage', data={
+            response = await asyncio.to_thread(self._post_interactive, f'{self.base_url}/sendMessage', data={
                 'chat_id': chat_id, 'text': text, 'parse_mode': 'HTML',
                 'reply_markup': json.dumps({'inline_keyboard': keyboard}),
             }, timeout=15)
@@ -347,7 +360,7 @@ class TelegramBotPublisher:
                 {'text': f'{title}: имя', 'callback_data': f'profile:{platform}:display_name'},
             ])
         try:
-            response = await asyncio.to_thread(requests.post, f'{self.base_url}/sendMessage', data={
+            response = await asyncio.to_thread(self._post_interactive, f'{self.base_url}/sendMessage', data={
                 'chat_id': chat_id, 'text': '\n\n'.join(lines), 'parse_mode': 'HTML',
                 'reply_markup': json.dumps({'inline_keyboard': keyboard}),
             }, timeout=15)
@@ -377,7 +390,7 @@ class TelegramBotPublisher:
             ]
         try:
             response = await asyncio.to_thread(
-                requests.post,
+                self._post_interactive,
                 f'{self.base_url}/sendMessage',
                 data={
                     'chat_id': chat_id,
@@ -397,7 +410,7 @@ class TelegramBotPublisher:
         """Show and edit the channel that receives approved posts."""
         try:
             response = await asyncio.to_thread(
-                requests.post, f'{self.base_url}/sendMessage', data={
+                self._post_interactive, f'{self.base_url}/sendMessage', data={
                     'chat_id': chat_id,
                     'text': f'📤 <b>Канал публикации</b>\n\nСейчас: {html.escape(channel)}',
                     'parse_mode': 'HTML',
@@ -463,7 +476,7 @@ class TelegramBotPublisher:
             keyboard.append(navigation)
         keyboard.append([{'text': '♻️ Сбросить статистику', 'callback_data': 'statistics:reset'}])
         try:
-            response = await asyncio.to_thread(requests.post, f'{self.base_url}/sendMessage', data={
+            response = await asyncio.to_thread(self._post_interactive, f'{self.base_url}/sendMessage', data={
                 'chat_id': chat_id, 'text': text, 'parse_mode': 'HTML',
                 'reply_markup': json.dumps({'inline_keyboard': keyboard}),
             }, timeout=15)
@@ -516,7 +529,7 @@ class TelegramBotPublisher:
             ]
         try:
             response = await asyncio.to_thread(
-                requests.post,
+                self._post_interactive,
                 f'{self.base_url}/sendMessage',
                 data={
                     'chat_id': chat_id,
@@ -730,7 +743,7 @@ class TelegramBotPublisher:
                 'parse_mode': 'HTML',
                 'link_preview_options': '{"is_disabled": true}',
             }
-            response = await asyncio.to_thread(requests.post, url, data=data)
+            response = await asyncio.to_thread(self._post_interactive, url, data=data)
             if response.status_code != 200:
                 logger.error("Failed to send text: %s", redact_secret(response.text))
                 self.record_delivery_failure(chat_id, response.text)
@@ -796,18 +809,18 @@ class TelegramBotPublisher:
     async def get_updates(self, offset: Optional[int]) -> list[dict]:
         """Receive new user messages and inline-button clicks from Telegram."""
         params = {
-            # Short polling keeps menu actions responsive even if Telegram stalls a request.
-            'timeout': 0,
+            # Telegram returns immediately when an update arrives.
+            'timeout': UPDATE_WAIT_SECONDS,
             'allowed_updates': json.dumps(['callback_query', 'message']),
         }
         if offset is not None:
             params['offset'] = offset
 
         response = await asyncio.to_thread(
-            requests.get,
+            self._update_session.get,
             f"{self.base_url}/getUpdates",
             params=params,
-            timeout=(5, 10),
+            timeout=(6, UPDATE_WAIT_SECONDS + 7),
         )
         response.raise_for_status()
         data = response.json()
@@ -819,7 +832,7 @@ class TelegramBotPublisher:
         """Stop the loading animation after an inline button is pressed."""
         try:
             await asyncio.to_thread(
-                requests.post,
+                self._post_interactive,
                 f"{self.base_url}/answerCallbackQuery",
                 data={'callback_query_id': callback_id},
                 timeout=(3, 5),
